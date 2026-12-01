@@ -1,7 +1,8 @@
-# Drug IC50 QSAR: Data Preprocessing and Genetic-Algorithm Feature Selection
+# Drug IC50 QSAR: Data Preprocessing and BPSO Feature Selection
 
-Project 1: build linear QSAR models that predict drug potency (IC50) from molecular descriptors, using a
-genetic algorithm (GA) to choose which descriptors each model uses.
+Project 2: build linear QSAR models that predict drug potency (IC50) from molecular descriptors, using
+binary particle swarm optimization (BPSO) to choose which descriptors each model uses. Project 1 used a
+genetic algorithm (GA) for the same job; the preprocessing and the model are unchanged.
 
 ## Team
 
@@ -14,9 +15,9 @@ genetic algorithm (GA) to choose which descriptors each model uses.
 | Part | Status |
 |---|---|
 | Data preprocessing (steps 1-12 of the cleaning guide) | Done |
-| Genetic algorithm (feature selection and model fitting) | Done |
+| BPSO (feature selection and model fitting) | Done |
 | Results and plots | Done (see [Results](#results)) |
-| Write-up | Not started |
+| Write-up | Done (Project 2 report) |
 
 ## Project layout
 
@@ -30,11 +31,12 @@ Project/
   src/
     preprocessing.py            cleans the data and writes data/processed
     Training/
-      MainMLR.py                the genetic algorithm (from the instructor's template)
+      MainMLR.py                the BPSO (from the instructor's starter code)
       mlr.py                    multiple linear regression (the template's, unchanged)
       FromDataFileMLR.py        reads the six files in data/processed
       FromFinessFileMLR.py      fits each model, computes R2, Q2 and the fitness
       plot_results.py           metrics and plots for the best model
+      make_variants_figure.py   figure 4: the BPSO as in the slides against the two additions
 ```
 
 ## How to run
@@ -44,11 +46,12 @@ pip install -r requirements.txt
 cd src
 python preprocessing.py         # writes the six files to data/processed
 cd Training
-python MainMLR.py               # runs the GA, writes a timestamped csv here and prints the best model
+python MainMLR.py               # runs the BPSO, writes a timestamped csv here and prints the best model
 python plot_results.py          # metrics and plots of the best model, saved in plots/
+python make_variants_figure.py  # optional, about 45 minutes: plots/4_bpso_variants.png
 ```
 
-Run `MainMLR.py` and `plot_results.py` from `src/Training`: the GA output file is written to the folder you run it
+Run `MainMLR.py` and `plot_results.py` from `src/Training`: the BPSO output file is written to the folder you run it
 from, and `plot_results.py` uses the newest one there. Useful options of `plot_results.py`:
 `python plot_results.py <file>.csv` (a specific output file), `--min-all 0.7` (a stricter bar for all four values),
 `--no-show` (save the figures without opening windows).
@@ -106,76 +109,92 @@ Marked `ADDED` / `CHANGED` in the code.
 
 Items 2, 3 and 6 are our choices, not in the guide. Confirm them with the instructor.
 
-## Genetic algorithm
+## BPSO
 
-The GA is in `src/Training/MainMLR.py`, filled in from the instructor's template and the project slides.
+The BPSO is in `src/Training/MainMLR.py`, filled in from the instructor's starter code (`Project2Files-BPSO-ForStudents`)
+and the project slides. Every step works on whole NumPy matrices instead of loops over rows and columns.
 
 | Part | What it does |
 |---|---|
 | Model | Multiple linear regression (`mlr.py`) on the selected descriptors, fitted on the training molecules |
-| Population | 50 rows (models) of 0/1 flags over the 751 descriptors |
-| First population | Every descriptor has a 1.5% chance of being selected; a row must end up with 5 to 15 descriptors, otherwise it is drawn again |
+| Population | 50 rows (particles) of 0/1 flags over the 751 descriptors |
+| First population | As in Project 1: every descriptor has a 1.5% chance of being selected and a row has 5 to 15 descriptors |
+| Velocity matrix | 50 x 751, random numbers between 0 and 1 to start |
+| Local best matrix | Starts as the first population; row i is replaced when the new row i has a lower fitness |
+| Global best row | The row of the local best matrix with the lowest fitness |
+| Alpha | Starts at 0.5 and goes down by (0.5 - 0.33) / 1000 every generation; p = 0.5 (1 + alpha) |
+| New population | For every element: velocity <= alpha keeps the old value; alpha < velocity <= p takes the local best value; p < velocity <= 1 takes the global best value; otherwise the old value |
+| New velocity | abs(0.9 velocity + 2 r1 (local best - population) + 2 r2 (global best - population)), r1 and r2 new random numbers for every element |
 | Generations | 1,000 populations in total (the first plus 999 new ones) |
-| Next population | The best two rows are copied to rows 1 and 2; the best and second best make two children by one-point crossover (rows 3 and 4); each child gets one mutation (one descriptor switched on or off); the other 46 rows are new random rows |
-| Fitness (lower is better) | The mean squared error of the leave-one-out predictions of the training molecules and the predictions of the validation molecules, divided by (1 - 2p/n), where p is the number of descriptors and n is the number of molecules (221) |
-| Scores of each model | R2 of training, Q2 of training (leave-one-out), R2 of validation, R2 of test, written to the output file with its descriptors and fitness |
-| Final model | The lowest fitness among the models whose R2 of training, Q2, R2 of validation and R2 of test are all at least 0.6 and below 1 (0.5, the slides' bar, if no model reaches 0.6); on equal fitness, the one with the fewest descriptors |
+| Fitness, scores, final model | Unchanged from Project 1 (`FromFinessFileMLR.py`, `pickBestModel`) |
 
-R2 of validation and test is R2pred: the validation and test molecules are compared with the mean of the *training* pIC50.
-The random seed is fixed (`np.random.seed(42)` in `main()`), so a run can be repeated; remove that line for a different run each time.
+The numbers are constants at the top of `MainMLR.py` (`NUM_ITERATIONS`, `ALPHA_START`, `ALPHA_END`, `C1`, `C2`,
+`INERTIA_WEIGHT`, `MIN_FEATURES`, `MAX_FEATURES`, `EPS`). The seed is fixed (`np.random.seed(42)` in `main()`).
 
-The numbers above are constants at the top of `MainMLR.py` (`MIN_FEATURES`, `MAX_FEATURES`, `PARENT_RANKS`, `NUM_CHILDREN`, `NUM_MUTATIONS`)
-and in `main()` (`numOfPop`, `R2req_*`). The slides also describe a second recipe: parents are the third and fourth best rows and
-children fill the other 48 rows. To use it, set `PARENT_RANKS = (2, 3)` and `NUM_CHILDREN = 48`.
+### Where the code differs from the starter code and the slides
 
-### Where the code differs from the template
+Marked `ADDED` in the code.
 
-1. All four requirements are 0.6. The template comment asks for 0.6 / 0.5 / 0.5 and the slides ask for 0.5.
-2. `PerformOneThousandIteration` sets `OldPopulation = population` after every generation. Without that line the next generation is
-   always bred from the first population.
-3. `cv_predict` takes the number out of the one-element prediction with `[0]` (needed on NumPy 2). `FromFinessFileMLR.py` has no other change
-   apart from the `np.` prefixes, and `mlr.py` is unchanged.
-4. `FromDataFileMLR.py` reads the six files from `data/processed` (the path is built from the location of the file, so it works from any folder).
-5. `pickBestModel` (new) reads the output file at the end and prints the final model.
-6. `plot_results.py` (new) is not part of the template.
+1. **The velocity is capped at 1 (`MAX_VELOCITY`).** Where a row differs from its local best or the global best, the velocity
+   formula keeps adding up to 2 + 2 every generation, so the velocity grows far above 1 (a median of about 10 after 60 generations).
+   The slides' last rule ("otherwise keep the old value") then keeps that bit unchanged forever. Run exactly as in the slides,
+   the swarm stopped changing after 26 generations at a fitness of 0.78.
+2. **A row that did not change in a generation, or has no descriptors, restarts (`RESTART_STUCK`).** It gets a new random row
+   (5 to 15 descriptors, as in the first population) and new random velocities; its local best row is kept, so it is still pulled
+   back toward it. With only the cap, every row soon equals the global best row, the velocity falls to 0 and nothing changes again.
+3. `getAValidrow` and `Create_A_Population` draw the number of descriptors (5 to 15, with the binomial chances of the template's
+   draw-again loop) and then place them at random, for all rows at once. The result has the same distribution as the template's loop.
+4. `createANewPopulation` returns the number of changed bits as well (the starter's loop expects two values), and the generations run
+   through `map` over `OneIteration` (steps 5-7 of the slides).
+5. `pickBestModel` and the 0.6 / 0.5 requirements are the same as in Project 1.
+
+To run the slides' version unchanged, set `MAX_VELOCITY = np.inf` and `RESTART_STUCK = False`.
+
+| Version (seed 42, 1,000 generations) | Global best fitness at the end |
+|---|---|
+| As in the slides | 0.78 (no change after generation 26) |
+| Velocity cap only | 0.59 (no change after generation 8) |
+| Restart of stuck rows only | 0.64 |
+| Both (the code) | 0.23 |
+| Project 1 GA, for comparison | 0.31 |
+
+### A problem in the template's fitness code (not changed)
+
+In `validate_model`, `cv_predict` refits the model 148 times (leave-one-out), and the validation and test predictions are made
+after it, so they come from the last leave-one-out fit (147 molecules) instead of the fit on all 148. It changes R2 of the final
+model's test set from 0.70 (refit on all 148, `plot_results.py`) to 0.71 (the output file). To fix it, move the two lines
+`Yhat_validation = ...` and `Yhat_test = ...` above the `cv_predict` line. Project 1 has the same issue.
 
 ## Results
 
-Run with seed 42 (1,000 generations, 49,870 models scored; 1,586 different models reach 0.6 on all four values).
+Run with seed 42 (1,000 generations, 31,980 models written; 11,541 different models reach 0.6 on all four values).
+The output file has fewer rows than Project 1 because the same row is written once per generation and many particles share rows.
 
-**Final model: 25 descriptors, fitness 0.31**
+**Final model: 34 descriptors, fitness 0.23**
 
 | | Training | Validation | Test |
 |---|---|---|---|
 | Molecules | 148 | 73 | 73 |
-| R2 (R2pred for validation and test) | 0.91 | 0.86 | 0.71 |
-| Q2 (leave-one-out) | 0.87 | | |
-| RMSE | 0.41 | 0.46 | 0.67 |
-| MAE | 0.31 | 0.38 | 0.55 |
-| Pearson r | 0.95 | 0.93 | 0.85 |
+| R2 (R2pred for validation and test) | 0.94 | 0.91 | 0.70 |
+| Q2 (leave-one-out) | 0.91 | | |
+| RMSE | 0.33 | 0.37 | 0.67 |
+| MAE | 0.25 | 0.29 | 0.51 |
+| Pearson r | 0.97 | 0.96 | 0.85 |
 
-All four values the instructor asked for (R2 of training, Q2, R2 of validation, R2 of test) are above 0.6.
+Descriptors (0-based column positions in the processed data files):
+20, 62, 128, 154, 216, 238, 248, 299, 355, 358, 398, 402, 409, 410, 432, 461, 491, 507, 529, 586, 592, 594, 613, 621,
+637, 638, 646, 652, 681, 682, 690, 716, 735, 749.
 
-Descriptors of the final model (0-based column positions in the processed data files, which are in the same order as the descriptors in the raw file):
-18, 20, 29, 149, 219, 234, 248, 340, 351, 403, 409, 413, 522, 594, 637, 638, 639, 642, 649, 652, 661, 665, 673, 682, 749.
-
-`plot_results.py` refits this model on the training molecules and writes, in `plots/`:
-
-| File | Content |
-|---|---|
-| `1_metrics.png` | the four R2 / Q2 values against the 0.6 and 0.5 bars, and a table of R2, Q2, RMSE, MAE and r |
-| `2_observed_vs_predicted.png` | observed against predicted pIC50 for the training, validation and test molecules |
-| `3_ga_progress.png` | the lowest fitness found so far while the GA ran |
-| `model_metrics.csv` | the metrics of the table above |
-| `predictions.csv` | observed, predicted and residual pIC50 of every molecule |
+`plot_results.py` writes `1_metrics.png`, `2_observed_vs_predicted.png`, `3_bpso_progress.png`, `model_metrics.csv` and
+`predictions.csv` in `plots/`. `make_variants_figure.py` writes `4_bpso_variants.png`: it runs the BPSO again with the additions switched off
+(the versions in the table above; about 15 minutes per version) and does not touch the output csv files.
 
 ### Notes
 
-- **The validation set is part of the fitness; the test set is not.** The fitness that drives the GA uses the leave-one-out predictions of the
-  training molecules and the predictions of the validation molecules, so the validation result (R2 0.86) is not an independent check.
-  The test molecules only act as a pass/fail bar on the final model (R2 of test at least 0.6, or 0.5 in the slides). The template defines
-  these minimums (`R2req_*`) but never uses them, so `pickBestModel` applies them to the output file. Here the bar did not change the result:
-  the model with the lowest fitness in the whole output file already passes it, so the test result (R2 0.71) is not affected by the choice.
-
-- **A few test molecules cause much of the test error.** Test molecule 69 (observed 9.0, predicted 6.83) is 15% of the squared test error;
-  without it the R2 of test would be 0.74. The most potent test molecules (pIC50 of 7.5 or more) are predicted 0.48 too low on average.
+- **Compared with Project 1**, the BPSO model fits training and validation better (R2 0.94 / 0.91 against 0.91 / 0.86) but the test
+  result is the same (0.70 against 0.71), with 34 descriptors instead of 25. The lower fitness mostly reflects a better fit to the
+  validation molecules, which are part of the fitness.
+- **34 descriptors for 148 training molecules** is about 4 molecules per descriptor, on the low side for MLR.
+- **A few test molecules cause much of the test error.** Test molecule 62 (observed 7.85, predicted 5.32) is 19% of the squared test
+  error; without it the R2 of test would be 0.76. The most potent test molecules (pIC50 of 7.5 or more, 13 molecules) are predicted
+  0.49 too low on average.

@@ -15,9 +15,9 @@ Run it in the folder that holds the six data files (Train-Data.csv, Train-pIC50.
     python plot_results.py --no-show            # only save the PNG files, do not open windows
 
 Figures
-  1_metrics.png               R2 / Q2 of the four values the professor asked for + a table of metrics
+  1_metrics.png               R2 / Q2 of the four values the instructor asked for + a table of metrics
   2_observed_vs_predicted.png observed against predicted pIC50: training, validation, test
-  3_ga_progress.png           lowest fitness found so far while the genetic algorithm ran
+  3_bpso_progress.png         lowest fitness found so far while the BPSO ran
 """
 import argparse
 import re
@@ -201,10 +201,10 @@ def main():
     ax.set_ylim(0, 1.08)
     ax.set_ylabel("R² / Q²")
     ax.grid(axis="x", visible=False)
-    for level, text in ((0.6, "0.6  (her code)"), (0.5, "0.5  (slides)")):
+    for level, text in ((0.6, "0.6  (our bar)"), (0.5, "0.5  (slides)")):
         ax.hlines(level, -0.5, 3.38, color=MUTED, linewidth=0.9, linestyle=(0, (4, 3)), zorder=2)
         ax.text(3.45, level, text, ha="left", va="center", fontsize=8.5, color=INK2)
-    ax.set_title("The four values the professor asked for")
+    ax.set_title("The four values the instructor asked for")
 
     ax = fig.add_subplot(grid[1])
     ax.axis("off")
@@ -269,8 +269,8 @@ def main():
     ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda value, _: f"{value:,.0f}"))
     ax.set_xlabel("Models scored (order of the output file)")
     ax.set_ylabel("Lowest fitness so far")
-    ax.set_title("Genetic algorithm progress (lower is better)")
-    finish(fig, "Fitness of the best model so far", f"{len(table):,} models scored in total", "3_ga_progress.png", outdir)
+    ax.set_title("BPSO progress (lower is better)")
+    finish(fig, "Fitness of the best model so far", f"{len(table):,} models scored in total", "3_bpso_progress.png", outdir)
 
     print(f"\nFigures, model_metrics.csv and predictions.csv are in the folder: {outdir.resolve()}")
     if args.no_show:
